@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Informasi Sekolah</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* Reset ringan agar tampil layar penuh di atas tema Blogger */
+    body, html { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; }
+    #sis-app-wrapper { min-height: 100vh; width: 100%; background: #f8fafc; color: #1e293b; }
+  </style>
+</head>
+<body>
+<div id="sis-app-wrapper">
+  <!-- Navbar -->
+  <header class="bg-blue-700 text-white shadow-md">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+      <div class="font-bold text-xl tracking-tight">🏫 SIS Digital</div>
+      <div id="auth-area" class="flex items-center gap-3">
+        <span id="user-badge" class="text-sm bg-blue-800 px-3 py-1 rounded-full hidden"></span>
+        <button id="btn-show-login" onclick="toggleModal('login-modal', true)" class="bg-white text-blue-700 font-semibold px-4 py-1.5 rounded-lg text-sm hover:bg-blue-50">
+          Login
+        </button>
+        <button id="btn-logout" onclick="handleLogout()" class="bg-red-500 text-white font-semibold px-4 py-1.5 rounded-lg text-sm hover:bg-red-600 hidden">
+          Keluar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Konten Utama -->
+  <main class="max-w-6xl mx-auto px-4 py-8 space-y-8">
+    <!-- Notifikasi Toast -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 px-5 py-3 rounded-lg shadow-lg text-white text-sm font-medium z-50"></div>
+
+    <!-- Navigasi Tab (Hanya tampil jika sudah login) -->
+    <nav id="app-tabs" class="hidden flex gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
+      <button onclick="switchTab('pengumuman')" class="tab-btn px-4 py-2 rounded-lg font-medium text-sm bg-blue-600 text-white" data-tab="pengumuman">Pengumuman</button>
+      <button onclick="switchTab('siswa')" class="tab-btn px-4 py-2 rounded-lg font-medium text-sm bg-slate-200 text-slate-700 hover:bg-slate-300" data-tab="siswa">Data Siswa</button>
+      <button onclick="switchTab('kelas')" class="tab-btn px-4 py-2 rounded-lg font-medium text-sm bg-slate-200 text-slate-700 hover:bg-slate-300" data-tab="kelas">Data Kelas</button>
+    </nav>
+
+    <!-- Bagian Pengumuman (Publik & Internal) -->
+    <section id="tab-pengumuman" class="space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 class="text-2xl font-bold text-slate-800">📢 Pengumuman Sekolah</h2>
+        <button id="btn-add-pengumuman" onclick="toggleModal('pengumuman-modal', true)" class="hidden bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">
+          + Buat Pengumuman
+        </button>
+      </div>
+      <div id="list-pengumuman" class="grid gap-4 md:grid-cols-2">
+        <p class="text-slate-500 text-sm">Memuat pengumuman...</p>
+      </div>
+    </section>
+
+    <!-- Bagian Data Siswa -->
+    <section id="tab-siswa" class="hidden space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 class="text-2xl font-bold text-slate-800">🎓 Data Siswa</h2>
+        <button id="btn-add-siswa" onclick="toggleModal('siswa-modal', true)" class="hidden bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">
+          + Tambah Siswa
+        </button>
+      </div>
+      <div class="bg-white rounded-xl shadow overflow-x-auto border border-slate-200">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+            <tr>
+              <th class="p-3">NISN</th>
+              <th class="p-3">Nama Lengkap</th>
+              <th class="p-3">L/P</th>
+              <th class="p-3">Kelas</th>
+              <th class="p-3">Alamat</th>
+              <th class="p-3 text-right admin-col hidden">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-siswa" class="divide-y divide-slate-200">
+            <tr><td colspan="6" class="p-4 text-center text-slate-500">Memuat data siswa...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Bagian Data Kelas -->
+    <section id="tab-kelas" class="hidden space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 class="text-2xl font-bold text-slate-800">🏛️ Data Kelas</h2>
+      </div>
+      <div id="list-kelas" class="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+        <p class="text-slate-500 text-sm">Memuat data kelas...</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Login -->
+  <div id="login-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-sm w-full p-6 space-y-4 shadow-xl">
+      <h3 class="text-lg font-bold">Masuk ke SIS Digital</h3>
+      <form onsubmit="handleLogin(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium mb-1">Email</label>
+          <input id="login-email" type="email" required class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="admin@sekolah.sch.id" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium mb-1">Password</label>
+          <input id="login-password" type="password" required class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="••••••••" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="toggleModal('login-modal', false)" class="px-4 py-2 text-sm text-slate-600">Batal</button>
+          <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">Masuk</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Siswa -->
+  <div id="siswa-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <h3 class="text-lg font-bold">Tambah Siswa Baru</h3>
+      <form onsubmit="handleAddSiswa(event)" class="space-y-3">
+        <input id="s-nisn" type="text" required placeholder="NISN (unik)" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        <input id="s-nama" type="text" required placeholder="Nama Lengkap" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        <select id="s-jk" class="w-full border rounded-lg px-3 py-2 text-sm">
+          <option value="L">Laki-laki (L)</option>
+          <option value="P">Perempuan (P)</option>
+        </select>
+        <select id="s-kelas" class="w-full border rounded-lg px-3 py-2 text-sm"></select>
+        <textarea id="s-alamat" placeholder="Alamat lengkap" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="toggleModal('siswa-modal', false)" class="px-4 py-2 text-sm text-slate-600">Batal</button>
+          <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Pengumuman -->
+  <div id="pengumuman-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <h3 class="text-lg font-bold">Buat Pengumuman Baru</h3>
+      <form onsubmit="handleAddPengumuman(event)" class="space-y-3">
+        <input id="p-judul" type="text" required placeholder="Judul Pengumuman" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        <textarea id="p-isi" required rows="4" placeholder="Isi pengumuman..." class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="toggleModal('pengumuman-modal', false)" class="px-4 py-2 text-sm text-slate-600">Batal</button>
+          <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">Publikasikan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  // === KONFIGURASI SUPABASE (Ganti dengan milik Anda) ===
+  const SUPABASE_URL = 'https://rzjnxksjfjxszoiiiefv.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_cq_qgDcG4inp0ZklqMzcYQ_Tl7-hCvm';
+  const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let currentUser = null;
+  let currentProfile = null;
+  let kelasCache = [];
+
+  function showToast(msg, isError = false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = `fixed bottom-5 right-5 px-5 py-3 rounded-lg shadow-lg text-white text-sm font-medium z-50 ${isError ? 'bg-red-600' : 'bg-emerald-600'}`;
+    setTimeout(() => el.classList.add('hidden'), 3500);
+  }
+
+  function toggleModal(id, show) {
+    document.getElementById(id).classList.toggle('hidden', !show);
+  }
+
+  function switchTab(tab) {
+    ['pengumuman', 'siswa', 'kelas'].forEach(t => {
+      document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const active = btn.dataset.tab === tab;
+      btn.className = `tab-btn px-4 py-2 rounded-lg font-medium text-sm ${active ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`;
+    });
+    if (tab === 'siswa') loadSiswa();
+    if (tab === 'kelas') loadKelas();
+  }
+
+  async function initSession() {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    currentUser = session?.user || null;
+
+    if (currentUser) {
+      const { data: prof } = await supabaseClient.from('profiles').select('*').eq('id', currentUser.id).single();
+      currentProfile = prof;
+      document.getElementById('btn-show-login').classList.add('hidden');
+      document.getElementById('btn-logout').classList.remove('hidden');
+      document.getElementById('app-tabs').classList.remove('hidden');
+      document.getElementById('btn-add-pengumuman').classList.remove('hidden');
+
+      const badge = document.getElementById('user-badge');
+      badge.textContent = `${currentProfile?.full_name || currentUser.email} (${currentProfile?.role || 'guru'})`;
+      badge.classList.remove('hidden');
+
+      const isAdmin = currentProfile?.role === 'admin';
+      document.getElementById('btn-add-siswa').classList.toggle('hidden', !isAdmin);
+      document.querySelectorAll('.admin-col').forEach(el => el.classList.toggle('hidden', !isAdmin));
+
+      await loadKelas();
+    } else {
+      currentProfile = null;
+      document.getElementById('btn-show-login').classList.remove('hidden');
+      document.getElementById('btn-logout').classList.add('hidden');
+      document.getElementById('user-badge').classList.add('hidden');
+      document.getElementById('app-tabs').classList.add('hidden');
+      document.getElementById('btn-add-pengumuman').classList.add('hidden');
+      switchTab('pengumuman');
+    }
+    await loadPengumuman();
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const email = document.getElementById('login-email').value;
+    const password = document.getElementById('login-password').value;
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) return showToast(error.message, true);
+    toggleModal('login-modal', false);
+    showToast('Login berhasil!');
+    initSession();
+  }
+
+  async function handleLogout() {
+    await supabaseClient.auth.signOut();
+    showToast('Anda telah keluar.');
+    initSession();
+  }
+
+  async function loadPengumuman() {
+    const { data, error } = await supabaseClient.from('pengumuman').select('*').order('created_at', { ascending: false });
+    const container = document.getElementById('list-pengumuman');
+    if (error) {
+      container.innerHTML = `<p class="text-red-500 text-sm">Gagal memuat pengumuman: ${error.message}</p>`;
+      return;
+    }
+    if (!data.length) {
+      container.innerHTML = `<p class="text-slate-500 text-sm">Belum ada pengumuman.</p>`;
+      return;
+    }
+    container.innerHTML = data.map(p => `
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-2">
+        <div class="flex justify-between items-start gap-2">
+          <h3 class="font-bold text-slate-800">${escapeHtml(p.judul)}</h3>
+          ${(currentProfile?.role === 'admin' || currentUser?.id === p.author_id) ? `<button onclick="deletePengumuman('${p.id}')" class="text-xs text-red-500 hover:underline">Hapus</button>` : ''}
+        </div>
+        <p class="text-sm text-slate-600 whitespace-pre-line">${escapeHtml(p.isi)}</p>
+        <div class="text-xs text-slate-400 pt-1">${new Date(p.created_at).toLocaleDateString('id-ID')}</div>
+      </div>
+    `).join('');
+  }
+
+  async function handleAddPengumuman(e) {
+    e.preventDefault();
+    const judul = document.getElementById('p-judul').value;
+    const isi = document.getElementById('p-isi').value;
+    const { error } = await supabaseClient.from('pengumuman').insert([{ judul, isi, is_public: true, author_id: currentUser.id }]);
+    if (error) return showToast(error.message, true);
+    e.target.reset();
+    toggleModal('pengumuman-modal', false);
+    showToast('Pengumuman diterbitkan!');
+    loadPengumuman();
+  }
+
+  async function deletePengumuman(id) {
+    if (!confirm('Hapus pengumuman ini?')) return;
+    const { error } = await supabaseClient.from('pengumuman').delete().eq('id', id);
+    if (error) return showToast(error.message, true);
+    showToast('Pengumuman dihapus.');
+    loadPengumuman();
+  }
+
+  async function loadKelas() {
+    const { data, error } = await supabaseClient.from('kelas').select('*').order('nama_kelas');
+    if (error) return;
+    kelasCache = data || [];
+    const sel = document.getElementById('s-kelas');
+    if (sel) sel.innerHTML = kelasCache.map(k => `<option value="${k.id}">${escapeHtml(k.nama_kelas)}</option>`).join('');
+    document.getElementById('list-kelas').innerHTML = kelasCache.map(k => `
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div class="font-bold text-blue-700">${escapeHtml(k.nama_kelas)}</div>
+        <div class="text-sm text-slate-600 mt-1">Wali Kelas: ${escapeHtml(k.wali_kelas || '-')}</div>
+      </div>
+    `).join('');
+  }
+
+  async function loadSiswa() {
+    const { data, error } = await supabaseClient.from('siswa').select('*, kelas(nama_kelas)').order('nama_lengkap');
+    const tbody = document.getElementById('tbody-siswa');
+    if (error) {
+      tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-red-500">${error.message}</td></tr>`;
+      return;
+    }
+    if (!data.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-500">Belum ada data siswa.</td></tr>`;
+      return;
+    }
+    const isAdmin = currentProfile?.role === 'admin';
+    tbody.innerHTML = data.map(s => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3 font-mono">${escapeHtml(s.nisn)}</td>
+        <td class="p-3 font-medium">${escapeHtml(s.nama_lengkap)}</td>
+        <td class="p-3">${escapeHtml(s.jenis_kelamin || '-')}</td>
+        <td class="p-3">${escapeHtml(s.kelas?.nama_kelas || '-')}</td>
+        <td class="p-3 text-slate-500">${escapeHtml(s.alamat || '-')}</td>
+        ${isAdmin ? `<td class="p-3 text-right"><button onclick="deleteSiswa('${s.id}')" class="text-red-500 hover:underline text-xs font-medium">Hapus</button></td>` : ''}
+      </tr>
+    `).join('');
+  }
+
+  async function handleAddSiswa(e) {
+    e.preventDefault();
+    const payload = {
+      nisn: document.getElementById('s-nisn').value.trim(),
+      nama_lengkap: document.getElementById('s-nama').value.trim(),
+      jenis_kelamin: document.getElementById('s-jk').value,
+      kelas_id: document.getElementById('s-kelas').value || null,
+      alamat: document.getElementById('s-alamat').value.trim()
+    };
+    const { error } = await supabaseClient.from('siswa').insert([payload]);
+    if (error) return showToast(error.message, true);
+    e.target.reset();
+    toggleModal('siswa-modal', false);
+    showToast('Data siswa berhasil disimpan!');
+    loadSiswa();
+  }
+
+  async function deleteSiswa(id) {
+    if (!confirm('Hapus data siswa ini?')) return;
+    const { error } = await supabaseClient.from('siswa').delete().eq('id', id);
+    if (error) return showToast(error.message, true);
+    showToast('Siswa dihapus.');
+    loadSiswa();
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]);
+  }
+
+  initSession();
+</script>
+</body>
+</html>
